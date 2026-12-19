@@ -1,0 +1,76 @@
+name: Build Smula Windows x64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Setup Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default stable-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup target add x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Initialize RNW and native bridge
+        run: ./scripts/setup.ps1
+
+      - name: Test Rust and TypeScript
+        run: ./scripts/test.ps1
+
+      - name: Build Rust DLL
+        run: cargo build --release -p smula-bridge --target x86_64-pc-windows-msvc --target-dir target
+
+      - name: Build RNW Release
+        working-directory: frontend
+        run: |
+          npx.cmd react-native run-windows --arch x64 --release --no-launch --no-deploy --no-packager --logging --no-telemetry
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Collect app output
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $apps = @(Get-ChildItem frontend/windows -Recurse -File -Filter Smula.exe | Where-Object {
+            Test-Path (Join-Path $_.DirectoryName 'smula_bridge.dll')
+          })
+          if ($apps.Count -eq 0) {
+            Get-ChildItem frontend/windows -Recurse -File -Include *.exe,smula_bridge.dll | Select-Object FullName
+            throw 'No Smula.exe with smula_bridge.dll beside it was found.'
+          }
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          $i = 0
+          foreach ($app in $apps) {
+            $i++
+            $dest = Join-Path (Resolve-Path dist).Path "app-$i"
+            Copy-Item -LiteralPath $app.DirectoryName -Destination $dest -Recurse
+          }
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Smula-0.1.1-Windows-x64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
