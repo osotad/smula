@@ -15,7 +15,15 @@ jobs:
         shell: pwsh
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+
+      - name: Extract source code
+        run: |
+         Expand-Archive -Path "Smula-v0.1.1-Windows-source.zip" -DestinationPath "extracted" -Force
+         $setup = Get-ChildItem extracted -Recurse -File -Filter setup.ps1 | Where-Object { $_.Directory.Name -eq "scripts" } | Select-Object -First 1
+         if (-not $setup) { throw "setup.ps1 not found" }
+         $root = $setup.Directory.Parent.FullName
+         Copy-Item -Path "$root\*" -Destination $env:GITHUB_WORKSPACE -Recurse -Force
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
