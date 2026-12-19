@@ -1,0 +1,25 @@
+name: Build Smula Linux RPM
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rpm:
+    runs-on: ubuntu-24.04
+    container: fedora:44
+    steps:
+      - name: Install build dependencies
+        run: dnf install -y git unzip gcc gcc-c++ make pkgconf-pkg-config rust cargo webkit2gtk4.1-devel openssl-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel curl wget file rpm-build
+      - uses: actions/checkout@v4
+      - name: Extract source
+        run: unzip -q Smula-0.0.1-alpha.6-tauri-source.zip
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version '^2' --locked --root /usr/local
+      - name: Build RPM
+        working-directory: Smula-0.0.1-alpha.6-tauri
+        run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smula-linux-rpm
+          path: Smula-0.0.1-alpha.6-tauri/src-tauri/target/release/bundle/rpm/*.rpm
+          if-no-files-found: error
