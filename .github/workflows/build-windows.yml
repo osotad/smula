@@ -43,7 +43,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Initialize RNW and native bridge
-        run: ./scripts/setup.ps1
+        run: |
+          Push-Location frontend
+          npm install --save-dev @types/jest@29
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          ./scripts/setup.ps1
 
       - name: Test Rust and TypeScript
         run: ./scripts/test.ps1
